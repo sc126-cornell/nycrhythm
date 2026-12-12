@@ -20,7 +20,11 @@ const ok = (c: boolean, m: string) => {
 
 ok(net.routes.length === 29, `routes ${net.routes.length} ≠ 29`)
 ok(net.stations.length >= 490, `母站 ${net.stations.length} < 490`)
-ok(Object.keys(net.shapes).length === 257, `shapes ${Object.keys(net.shapes).length} ≠ 257`)
+// shape 變體數隨 MTA 每季換班表浮動（2026-10 起 257→261），只擋明顯異常
+const SHAPES_MIN = 200
+const SHAPES_MAX = 330
+const nShapes = Object.keys(net.shapes).length
+ok(nShapes >= SHAPES_MIN && nShapes <= SHAPES_MAX, `shapes ${nShapes} 超出 ${SHAPES_MIN}–${SHAPES_MAX}`)
 ok(net.routes.every((r) => /^#[0-9A-Fa-f]{6}$/.test(r.color)), '有路線色票非 #RRGGBB')
 
 const staSet = new Set(net.stations.map((s) => s.id))
@@ -56,5 +60,5 @@ if (errors.length) {
   for (const e of errors) console.log('❌ ' + e)
   process.exitCode = 1
 } else {
-  console.log(`✅ 全數通過（routes 29／母站 ${net.stations.length}／shapes 257／defaults ${Object.keys(net.defaults).length}／警告 ${net.meta.warnings.length}）`)
+  console.log(`✅ 全數通過（routes 29／母站 ${net.stations.length}／shapes ${nShapes}／defaults ${Object.keys(net.defaults).length}／警告 ${net.meta.warnings.length}）`)
 }
