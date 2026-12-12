@@ -62,6 +62,17 @@ jobs:
             echo
             echo "Production data stays at the last successful refresh. The next scheduled run after a fix recovers automatically and removes this file."
             echo
+            # 驗證器的錯誤行單獨抓出來：tail 不保證涵蓋得到（錯誤可能在更早的輸出裡）
+            if grep -q '^❌' /tmp/run.log 2>/dev/null; then
+              echo "## Validation failed"
+              echo
+              echo '```'
+              grep '^❌' /tmp/run.log
+              echo '```'
+              echo
+            fi
+            echo "## Tail of the run log"
+            echo
             echo '```'
             tail -n 25 /tmp/run.log 2>/dev/null || echo '(no output captured)'
             echo '```'
