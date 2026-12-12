@@ -24,14 +24,18 @@ jobs:
 
       - name: Fetch GTFS + build + validate
         run: |
-          npx tsx pipeline/spike-static.ts
-          npx tsx pipeline/build-network.ts
-          npx tsx pipeline/validate-network.ts
+          # 輸出同時留存：失敗時由下方心跳步驟把尾段寫進 HEALTH.md
+          set -o pipefail
+          npx tsx pipeline/spike-static.ts 2>&1 | tee -a /tmp/run.log
+          npx tsx pipeline/build-network.ts 2>&1 | tee -a /tmp/run.log
+          npx tsx pipeline/validate-network.ts 2>&1 | tee -a /tmp/run.log
 
       - name: Commit if changed
         run: |
           git config user.name "nycrhythm-data-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # HEALTH.md 存在 ⟺ 管線目前是壞的；成功即清除
+          git rm -q -f --ignore-unmatch pipeline/HEALTH.md
           git add web/public/data
           if git diff --cached --quiet; then
             echo "No data changes — skipping commit"
@@ -39,3 +43,29 @@ jobs:
             git commit -m "data: daily refresh $(TZ=America/New_York date +%F)"
             git push
           fi
+
+      # GitHub 會在 repo 連續 60 天零活動時自動停用排程（disabled_inactivity），
+      # 而 bot 只在成功時 commit —— 管線一壞就沒有活動，排程最終被停用，
+      # 連紅燈通知都跟著消失（捷奏 2026-11-14 即如此整整一個月沒跑）。
+      # 失敗時留一筆心跳：job 照樣紅、通知照樣寄，但 repo 保持活動，
+      # 排程永不被停用，問題修好後下一次排程自己恢復。
+      - name: Heartbeat on failure (keeps the schedule from being auto-disabled)
+        if: failure()
+        run: |
+          git config user.name "nycrhythm-data-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          {
+            echo "# Daily pipeline: currently failing"
+            echo
+            echo "- Last failure: $(TZ=America/New_York date '+%F %H:%M') New York"
+            echo "- Run: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo
+            echo "Production data stays at the last successful refresh. The next scheduled run after a fix recovers automatically and removes this file."
+            echo
+            echo '```'
+            tail -n 25 /tmp/run.log 2>/dev/null || echo '(no output captured)'
+            echo '```'
+          } > pipeline/HEALTH.md
+          git add pipeline/HEALTH.md
+          git commit -m "chore: daily pipeline failure heartbeat $(TZ=America/New_York date +%F) [skip ci]" || exit 0
+          git push
